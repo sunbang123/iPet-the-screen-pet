@@ -1,4 +1,7 @@
 <img width="1133" height="744" alt="IMG_0436" src="https://github.com/user-attachments/assets/44c46da4-4d4e-4b01-891d-fd4334e77169" />
+<hr>
+<img width="500" alt="IMG_0438" src="https://github.com/user-attachments/assets/1f7421e7-0013-416f-aaef-e472cdabc210" />
+<img width="500" alt="IMG_0437" src="https://github.com/user-attachments/assets/5827299c-7c42-499e-8c61-30125b711e3d" />
 
 # iPet for iPad
 
