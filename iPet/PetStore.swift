@@ -1,17 +1,25 @@
 import Foundation
 
+struct DailyNote: Identifiable, Codable, Equatable {
+    let id: UUID
+    let createdAt: Date
+    var text: String
+}
+
 @MainActor
 final class PetStore: ObservableObject {
     @Published private(set) var affection: Int
     @Published private(set) var hunger: Int
     @Published private(set) var energy: Int
     @Published private(set) var writingPoints: Int
+    @Published private(set) var notes: [DailyNote]
 
     private struct Snapshot: Codable {
         var affection: Int
         var hunger: Int
         var energy: Int
         var writingPoints: Int
+        var notes: [DailyNote]?
         var savedAt: Date
     }
 
@@ -24,6 +32,7 @@ final class PetStore: ObservableObject {
             hunger = snapshot.hunger
             energy = snapshot.energy
             writingPoints = snapshot.writingPoints
+            notes = snapshot.notes ?? []
 
             let elapsedHours = max(0, Date().timeIntervalSince(snapshot.savedAt) / 3600)
             hunger = max(0, hunger - Int(elapsedHours * 4))
@@ -33,6 +42,7 @@ final class PetStore: ObservableObject {
             hunger = 72
             energy = 80
             writingPoints = 0
+            notes = []
         }
         save()
     }
@@ -42,6 +52,25 @@ final class PetStore: ObservableObject {
         if energy < 20 { return "졸려요" }
         if affection > 75 { return "함께 있어서 행복해요" }
         return "오늘도 곁에 있을게요"
+    }
+
+    var todayNotes: [DailyNote] {
+        notes
+            .filter { Calendar.current.isDateInToday($0.createdAt) }
+            .sorted { $0.createdAt > $1.createdAt }
+    }
+
+    var parrotSpeech: String {
+        guard let latest = todayNotes.first else {
+            return "오늘 필기하면 내가 읽어줄게!"
+        }
+        let singleLine = latest.text
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let preview = singleLine.count > 54
+            ? String(singleLine.prefix(54)) + "…"
+            : singleLine
+        return "오늘은 “\(preview)”라고 적었구나!"
     }
 
     func pet() {
@@ -77,12 +106,26 @@ final class PetStore: ObservableObject {
         return reward
     }
 
+    func saveTodayNote(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        notes.insert(
+            DailyNote(id: UUID(), createdAt: Date(), text: trimmed),
+            at: 0
+        )
+        if notes.count > 100 {
+            notes = Array(notes.prefix(100))
+        }
+        save()
+    }
+
     private func save() {
         let snapshot = Snapshot(
             affection: affection,
             hunger: hunger,
             energy: energy,
             writingPoints: writingPoints,
+            notes: notes,
             savedAt: Date()
         )
         if let data = try? JSONEncoder().encode(snapshot) {

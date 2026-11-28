@@ -8,7 +8,7 @@ struct ContentView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             companionView
-                .tabItem { Label("펫", systemImage: "pawprint.fill") }
+                .tabItem { Label("앵무새", systemImage: "bird.fill") }
                 .tag(0)
 
             WritingRewardView()

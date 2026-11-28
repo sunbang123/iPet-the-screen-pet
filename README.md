@@ -15,7 +15,8 @@
 - SwiftUI 펫 화면
 - 쓰다듬기와 드래그 교감
 - 배고픔, 친밀도, 에너지 로컬 저장
-- PencilKit 메모 및 필기 보상
+- PencilKit 메모, Vision 글씨 인식 및 필기 보상
+- 오늘의 필기를 읽어 주는 픽셀 앵무새 말풍선
 - `AVPictureInPictureVideoCallViewController`와 `AVSampleBufferDisplayLayer` 기반 PiP 펫 실험
 - GitHub Actions unsigned IPA 빌드
 

@@ -42,7 +42,12 @@ final class PetPiPController: NSObject, ObservableObject {
             width: CGFloat(PetFrameRenderer.width),
             height: CGFloat(PetFrameRenderer.height)
         )
-        videoCallController.view.backgroundColor = .black
+        videoCallController.view.backgroundColor = UIColor(
+            red: 1.00,
+            green: 0.95,
+            blue: 0.83,
+            alpha: 1
+        )
         videoCallController.view.addSubview(pipView)
         NSLayoutConstraint.activate([
             pipView.leadingAnchor.constraint(equalTo: videoCallController.view.leadingAnchor),
@@ -200,8 +205,8 @@ final class PetSampleBufferView: UIView {
 }
 
 enum PetFrameRenderer {
-    static let width = 480
-    static let height = 270
+    static let width = 320
+    static let height = 320
     static let framesPerSecond: Int32 = 12
 
     static func makeSampleBuffer(frame: Int64) -> CMSampleBuffer? {
@@ -266,44 +271,12 @@ enum PetFrameRenderer {
                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
               ) else { return }
 
-        let bounce = CGFloat(sin(Double(frame) * 0.24) * 8)
-        context.setFillColor(UIColor(red: 0.10, green: 0.12, blue: 0.18, alpha: 1).cgColor)
+        context.setFillColor(UIColor(red: 1.00, green: 0.95, blue: 0.83, alpha: 1).cgColor)
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-
-        context.setFillColor(UIColor.black.withAlphaComponent(0.28).cgColor)
-        context.fillEllipse(in: CGRect(x: 144, y: 35, width: 192, height: 28))
-
-        let orange = UIColor(red: 1.0, green: 0.62, blue: 0.24, alpha: 1).cgColor
-        let lightOrange = UIColor(red: 1.0, green: 0.74, blue: 0.40, alpha: 1).cgColor
-        context.setFillColor(orange)
-        context.fillEllipse(in: CGRect(x: 170, y: 50 + bounce, width: 140, height: 116))
-        context.setFillColor(lightOrange)
-        context.fillEllipse(in: CGRect(x: 153, y: 112 + bounce, width: 174, height: 136))
-
-        context.setFillColor(orange)
-        let leftEar = CGMutablePath()
-        leftEar.move(to: CGPoint(x: 176, y: 205 + bounce))
-        leftEar.addLine(to: CGPoint(x: 188, y: 264 + bounce))
-        leftEar.addLine(to: CGPoint(x: 220, y: 228 + bounce))
-        leftEar.closeSubpath()
-        context.addPath(leftEar)
-        context.fillPath()
-
-        let rightEar = CGMutablePath()
-        rightEar.move(to: CGPoint(x: 260, y: 228 + bounce))
-        rightEar.addLine(to: CGPoint(x: 292, y: 264 + bounce))
-        rightEar.addLine(to: CGPoint(x: 304, y: 205 + bounce))
-        rightEar.closeSubpath()
-        context.addPath(rightEar)
-        context.fillPath()
-
-        context.setFillColor(UIColor(red: 0.25, green: 0.16, blue: 0.12, alpha: 1).cgColor)
-        let blink = frame % 48 > 43
-        let eyeHeight: CGFloat = blink ? 4 : 19
-        context.fillEllipse(in: CGRect(x: 200, y: 171 + bounce, width: 11, height: eyeHeight))
-        context.fillEllipse(in: CGRect(x: 269, y: 171 + bounce, width: 11, height: eyeHeight))
-
-        context.setFillColor(UIColor.systemPink.cgColor)
-        context.fillEllipse(in: CGRect(x: 235, y: 151 + bounce, width: 12, height: 9))
+        ParrotPixelArt.draw(
+            in: context,
+            rect: CGRect(x: 18, y: 12, width: 284, height: 296),
+            phase: Double(frame) / Double(framesPerSecond)
+        )
     }
 }
