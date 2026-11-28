@@ -9,8 +9,11 @@ final class PetPiPController: NSObject, ObservableObject {
     @Published private(set) var isReady = false
     @Published private(set) var statusMessage = "PiP 화면을 준비하는 중이에요."
 
-    private weak var displayLayer: AVSampleBufferDisplayLayer?
+    private weak var inlineView: PetSampleBufferView?
+    private var pictureInPictureView: PetSampleBufferView?
+    private var videoCallViewController: AVPictureInPictureVideoCallViewController?
     private var controller: AVPictureInPictureController?
+    private var possibleObservation: NSKeyValueObservation?
     private var frameTimer: Timer?
     private var frameNumber: Int64 = 0
 
@@ -25,23 +28,55 @@ final class PetPiPController: NSObject, ObservableObject {
         frameTimer?.invalidate()
     }
 
-    func connect(to layer: AVSampleBufferDisplayLayer) {
-        guard displayLayer !== layer else { return }
-        displayLayer = layer
-        layer.videoGravity = .resizeAspect
+    func connect(to view: PetSampleBufferView) {
+        guard view.window != nil, inlineView !== view else { return }
+        inlineView = view
+        view.sampleBufferLayer.videoGravity = .resizeAspect
+
+        let pipView = PetSampleBufferView()
+        pipView.translatesAutoresizingMaskIntoConstraints = false
+        pipView.sampleBufferLayer.videoGravity = .resizeAspect
+
+        let videoCallController = AVPictureInPictureVideoCallViewController()
+        videoCallController.preferredContentSize = CGSize(
+            width: CGFloat(PetFrameRenderer.width),
+            height: CGFloat(PetFrameRenderer.height)
+        )
+        videoCallController.view.backgroundColor = .black
+        videoCallController.view.addSubview(pipView)
+        NSLayoutConstraint.activate([
+            pipView.leadingAnchor.constraint(equalTo: videoCallController.view.leadingAnchor),
+            pipView.trailingAnchor.constraint(equalTo: videoCallController.view.trailingAnchor),
+            pipView.topAnchor.constraint(equalTo: videoCallController.view.topAnchor),
+            pipView.bottomAnchor.constraint(equalTo: videoCallController.view.bottomAnchor)
+        ])
 
         let source = AVPictureInPictureController.ContentSource(
-            sampleBufferDisplayLayer: layer,
-            playbackDelegate: self
+            activeVideoCallSourceView: view,
+            contentViewController: videoCallController
         )
         let pictureInPicture = AVPictureInPictureController(contentSource: source)
         pictureInPicture.delegate = self
-        pictureInPicture.requiresLinearPlayback = true
+        pictureInPicture.canStartPictureInPictureAutomaticallyFromInline = false
+        pictureInPictureView = pipView
+        videoCallViewController = videoCallController
         controller = pictureInPicture
+
+        possibleObservation = pictureInPicture.observe(
+            \.isPictureInPicturePossible,
+            options: [.initial, .new]
+        ) { [weak self] observedController, _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isReady = observedController.isPictureInPicturePossible
+                self.statusMessage = self.isReady
+                    ? "PiP를 시작하면 다른 앱 위에 펫이 표시돼요."
+                    : "펫 영상 레이어를 준비하는 중이에요."
+            }
+        }
 
         configureAudioSession()
         startFrames()
-        isReady = AVPictureInPictureController.isPictureInPictureSupported()
     }
 
     func start() {
@@ -77,17 +112,25 @@ final class PetPiPController: NSObject, ObservableObject {
     }
 
     private func enqueueNextFrame() {
-        guard let displayLayer else { return }
-        if displayLayer.status == .failed {
-            displayLayer.flush()
-        }
-        guard displayLayer.isReadyForMoreMediaData,
+        let layers = [
+            inlineView?.sampleBufferLayer,
+            pictureInPictureView?.sampleBufferLayer
+        ].compactMap { $0 }
+        guard !layers.isEmpty,
               let sample = PetFrameRenderer.makeSampleBuffer(frame: frameNumber) else { return }
-        displayLayer.enqueue(sample)
-        frameNumber += 1
 
-        if let controller, controller.isPictureInPicturePossible, statusMessage.contains("준비") {
-            statusMessage = "PiP를 시작하면 다른 앱 위에 펫이 표시돼요."
+        var didEnqueue = false
+        for layer in layers {
+            if layer.status == .failed {
+                layer.flush()
+            }
+            if layer.isReadyForMoreMediaData {
+                layer.enqueue(sample)
+                didEnqueue = true
+            }
+        }
+        if didEnqueue {
+            frameNumber += 1
         }
     }
 }
@@ -119,51 +162,27 @@ extension PetPiPController: AVPictureInPictureControllerDelegate {
     }
 }
 
-extension PetPiPController: AVPictureInPictureSampleBufferPlaybackDelegate {
-    func pictureInPictureController(
-        _ pictureInPictureController: AVPictureInPictureController,
-        setPlaying playing: Bool
-    ) {}
-
-    func pictureInPictureControllerTimeRangeForPlayback(
-        _ pictureInPictureController: AVPictureInPictureController
-    ) -> CMTimeRange {
-        CMTimeRange(start: .zero, duration: .positiveInfinity)
-    }
-
-    func pictureInPictureControllerIsPlaybackPaused(
-        _ pictureInPictureController: AVPictureInPictureController
-    ) -> Bool {
-        false
-    }
-
-    func pictureInPictureController(
-        _ pictureInPictureController: AVPictureInPictureController,
-        didTransitionToRenderSize newRenderSize: CMVideoDimensions
-    ) {}
-
-    func pictureInPictureController(
-        _ pictureInPictureController: AVPictureInPictureController,
-        skipByInterval skipInterval: CMTime,
-        completion: @escaping () -> Void
-    ) {
-        completion()
-    }
-}
-
 struct PetPiPSourceView: UIViewRepresentable {
     @ObservedObject var pictureInPicture: PetPiPController
 
     func makeUIView(context: Context) -> PetSampleBufferView {
         let view = PetSampleBufferView()
-        pictureInPicture.connect(to: view.sampleBufferLayer)
+        view.onAttachedToWindow = { [weak pictureInPicture] attachedView in
+            pictureInPicture?.connect(to: attachedView)
+        }
         return view
     }
 
-    func updateUIView(_ uiView: PetSampleBufferView, context: Context) {}
+    func updateUIView(_ uiView: PetSampleBufferView, context: Context) {
+        if uiView.window != nil {
+            pictureInPicture.connect(to: uiView)
+        }
+    }
 }
 
 final class PetSampleBufferView: UIView {
+    var onAttachedToWindow: ((PetSampleBufferView) -> Void)?
+
     override class var layerClass: AnyClass {
         AVSampleBufferDisplayLayer.self
     }
@@ -171,9 +190,16 @@ final class PetSampleBufferView: UIView {
     var sampleBufferLayer: AVSampleBufferDisplayLayer {
         layer as! AVSampleBufferDisplayLayer
     }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil {
+            onAttachedToWindow?(self)
+        }
+    }
 }
 
-private enum PetFrameRenderer {
+enum PetFrameRenderer {
     static let width = 480
     static let height = 270
     static let framesPerSecond: Int32 = 12
