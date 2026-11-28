@@ -145,9 +145,9 @@ extension PetPiPController: AVPictureInPictureSampleBufferPlaybackDelegate {
     func pictureInPictureController(
         _ pictureInPictureController: AVPictureInPictureController,
         skipByInterval skipInterval: CMTime,
-        completionHandler: @escaping () -> Void
+        completion: @escaping () -> Void
     ) {
-        completionHandler()
+        completion()
     }
 }
 
