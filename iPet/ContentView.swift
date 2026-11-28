@@ -57,7 +57,10 @@ struct ContentView: View {
                         Text("다른 앱 위에 띄우기")
                             .font(.headline)
 
-                        PetPiPSourceView(pictureInPicture: pictureInPicture)
+                        PetPiPSourceView(
+                            pictureInPicture: pictureInPicture,
+                            expression: pet.reaction
+                        )
                             .frame(maxWidth: .infinity)
                             .aspectRatio(16 / 9, contentMode: .fit)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))

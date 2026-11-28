@@ -16,6 +16,7 @@ final class PetPiPController: NSObject, ObservableObject {
     private var possibleObservation: NSKeyValueObservation?
     private var frameTimer: Timer?
     private var frameNumber: Int64 = 0
+    private var expression: ParrotExpression = .idle
 
     override init() {
         super.init()
@@ -42,12 +43,7 @@ final class PetPiPController: NSObject, ObservableObject {
             width: CGFloat(PetFrameRenderer.width),
             height: CGFloat(PetFrameRenderer.height)
         )
-        videoCallController.view.backgroundColor = UIColor(
-            red: 1.00,
-            green: 0.95,
-            blue: 0.83,
-            alpha: 1
-        )
+        videoCallController.view.backgroundColor = ParrotPixelArt.skyColor
         videoCallController.view.addSubview(pipView)
         NSLayoutConstraint.activate([
             pipView.leadingAnchor.constraint(equalTo: videoCallController.view.leadingAnchor),
@@ -97,6 +93,10 @@ final class PetPiPController: NSObject, ObservableObject {
         controller?.stopPictureInPicture()
     }
 
+    func setExpression(_ expression: ParrotExpression) {
+        self.expression = expression
+    }
+
     private func configureAudioSession() {
         do {
             let session = AVAudioSession.sharedInstance()
@@ -122,7 +122,10 @@ final class PetPiPController: NSObject, ObservableObject {
             pictureInPictureView?.sampleBufferLayer
         ].compactMap { $0 }
         guard !layers.isEmpty,
-              let sample = PetFrameRenderer.makeSampleBuffer(frame: frameNumber) else { return }
+              let sample = PetFrameRenderer.makeSampleBuffer(
+                frame: frameNumber,
+                expression: expression
+              ) else { return }
 
         var didEnqueue = false
         for layer in layers {
@@ -169,9 +172,11 @@ extension PetPiPController: AVPictureInPictureControllerDelegate {
 
 struct PetPiPSourceView: UIViewRepresentable {
     @ObservedObject var pictureInPicture: PetPiPController
+    let expression: ParrotExpression
 
     func makeUIView(context: Context) -> PetSampleBufferView {
         let view = PetSampleBufferView()
+        pictureInPicture.setExpression(expression)
         view.onAttachedToWindow = { [weak pictureInPicture] attachedView in
             pictureInPicture?.connect(to: attachedView)
         }
@@ -179,6 +184,7 @@ struct PetPiPSourceView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: PetSampleBufferView, context: Context) {
+        pictureInPicture.setExpression(expression)
         if uiView.window != nil {
             pictureInPicture.connect(to: uiView)
         }
@@ -209,7 +215,10 @@ enum PetFrameRenderer {
     static let height = 320
     static let framesPerSecond: Int32 = 12
 
-    static func makeSampleBuffer(frame: Int64) -> CMSampleBuffer? {
+    static func makeSampleBuffer(
+        frame: Int64,
+        expression: ParrotExpression
+    ) -> CMSampleBuffer? {
         var pixelBuffer: CVPixelBuffer?
         let attributes: [CFString: Any] = [
             kCVPixelBufferCGImageCompatibilityKey: true,
@@ -226,7 +235,7 @@ enum PetFrameRenderer {
         )
         guard pixelStatus == kCVReturnSuccess, let pixelBuffer else { return nil }
 
-        drawPet(into: pixelBuffer, frame: frame)
+        drawPet(into: pixelBuffer, frame: frame, expression: expression)
 
         var formatDescription: CMVideoFormatDescription?
         guard CMVideoFormatDescriptionCreateForImageBuffer(
@@ -256,7 +265,11 @@ enum PetFrameRenderer {
         return sampleBuffer
     }
 
-    private static func drawPet(into pixelBuffer: CVPixelBuffer, frame: Int64) {
+    private static func drawPet(
+        into pixelBuffer: CVPixelBuffer,
+        frame: Int64,
+        expression: ParrotExpression
+    ) {
         CVPixelBufferLockBaseAddress(pixelBuffer, [])
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, []) }
 
@@ -271,12 +284,13 @@ enum PetFrameRenderer {
                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
               ) else { return }
 
-        context.setFillColor(UIColor(red: 1.00, green: 0.95, blue: 0.83, alpha: 1).cgColor)
-        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let canvas = CGRect(x: 0, y: 0, width: width, height: height)
+        ParrotPixelArt.drawSky(in: context, rect: canvas)
         ParrotPixelArt.draw(
             in: context,
             rect: CGRect(x: 18, y: 12, width: 284, height: 296),
-            phase: Double(frame) / Double(framesPerSecond)
+            phase: Double(frame) / Double(framesPerSecond),
+            expression: expression
         )
     }
 }

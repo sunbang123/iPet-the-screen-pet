@@ -1,6 +1,13 @@
 import SwiftUI
 import UIKit
 
+enum ParrotExpression: Equatable {
+    case idle
+    case happy
+    case flapping
+    case sleeping
+}
+
 enum ParrotPixelArt {
     enum PixelColor: Character {
         case black = "#"
@@ -39,6 +46,28 @@ enum ParrotPixelArt {
         let row: Int
         let color: PixelColor
     }
+
+    struct CloudBlock {
+        let column: CGFloat
+        let row: CGFloat
+        let width: CGFloat
+        let height: CGFloat
+        let opacity: CGFloat
+    }
+
+    static let skyColor = UIColor(red: 0.39, green: 0.76, blue: 0.94, alpha: 1)
+    static let cloudBlocks = [
+        CloudBlock(column: 1, row: 3, width: 5, height: 1, opacity: 0.94),
+        CloudBlock(column: 2, row: 2, width: 3, height: 1, opacity: 0.94),
+        CloudBlock(column: 3, row: 1, width: 1, height: 1, opacity: 0.94),
+        CloudBlock(column: 14, row: 5, width: 5, height: 1, opacity: 0.88),
+        CloudBlock(column: 15, row: 4, width: 3, height: 1, opacity: 0.88),
+        CloudBlock(column: 16, row: 3, width: 1, height: 1, opacity: 0.88),
+        CloudBlock(column: 0, row: 14, width: 4, height: 1, opacity: 0.72),
+        CloudBlock(column: 1, row: 13, width: 2, height: 1, opacity: 0.72),
+        CloudBlock(column: 16, row: 16, width: 4, height: 1, opacity: 0.68),
+        CloudBlock(column: 17, row: 15, width: 2, height: 1, opacity: 0.68)
+    ]
 
     static let rows = [
         ".......#####........",
@@ -80,7 +109,30 @@ enum ParrotPixelArt {
         }
     }()
 
-    static func draw(in context: CGContext, rect: CGRect, phase: Double) {
+    static func drawSky(in context: CGContext, rect: CGRect) {
+        context.setFillColor(skyColor.cgColor)
+        context.fill(rect)
+
+        let unit = rect.width / 20
+        context.setFillColor(UIColor.white.cgColor)
+        for block in cloudBlocks {
+            context.setAlpha(block.opacity)
+            context.fill(CGRect(
+                x: rect.minX + block.column * unit,
+                y: rect.maxY - (block.row + block.height) * unit,
+                width: block.width * unit,
+                height: block.height * unit
+            ).integral)
+        }
+        context.setAlpha(1)
+    }
+
+    static func draw(
+        in context: CGContext,
+        rect: CGRect,
+        phase: Double,
+        expression: ParrotExpression
+    ) {
         let cellSize = floor(min(
             rect.width / CGFloat(columnCount),
             rect.height / CGFloat(rowCount)
@@ -89,58 +141,200 @@ enum ParrotPixelArt {
 
         let artWidth = CGFloat(columnCount) * cellSize
         let artHeight = CGFloat(rowCount) * cellSize
-        let bounce = CGFloat(sin(phase * 3.1) * Double(cellSize * 0.35))
+        let bounce = bounceOffset(phase: phase, cellSize: cellSize, expression: expression)
         let originX = rect.midX - artWidth / 2
         let originY = rect.midY - artHeight / 2 + bounce
 
         context.saveGState()
         context.interpolationQuality = .none
         for pixel in pixels {
-            let pixelRect = CGRect(
-                x: originX + CGFloat(pixel.column) * cellSize,
-                y: originY + CGFloat(rowCount - pixel.row - 1) * cellSize,
-                width: cellSize,
-                height: cellSize
+            let wingOffset = wingOffset(
+                for: pixel,
+                phase: phase,
+                cellSize: cellSize,
+                expression: expression
             )
-            context.setFillColor(pixel.color.uiColor.cgColor)
-            context.fill(pixelRect.integral)
+            fill(
+                pixel: pixel,
+                in: context,
+                originX: originX + wingOffset,
+                originY: originY,
+                cellSize: cellSize,
+                flippedVertically: true
+            )
+        }
+        for pixel in facePixels(for: expression) {
+            fill(
+                pixel: pixel,
+                in: context,
+                originX: originX,
+                originY: originY,
+                cellSize: cellSize,
+                flippedVertically: true
+            )
         }
         context.restoreGState()
+    }
+
+    static func facePixels(for expression: ParrotExpression) -> [Pixel] {
+        switch expression {
+        case .idle:
+            [Pixel(column: 10, row: 2, color: .black)]
+        case .happy, .flapping:
+            [
+                Pixel(column: 10, row: 3, color: .black),
+                Pixel(column: 11, row: 2, color: .black)
+            ]
+        case .sleeping:
+            [
+                Pixel(column: 10, row: 3, color: .black),
+                Pixel(column: 11, row: 3, color: .black)
+            ]
+        }
+    }
+
+    static func bounceOffset(
+        phase: Double,
+        cellSize: CGFloat,
+        expression: ParrotExpression
+    ) -> CGFloat {
+        switch expression {
+        case .idle:
+            CGFloat(sin(phase * 3.1) * Double(cellSize * 0.25))
+        case .happy:
+            -CGFloat(abs(sin(phase * 6.4)) * Double(cellSize * 0.7))
+        case .flapping:
+            CGFloat(sin(phase * 8.5) * Double(cellSize * 0.42))
+        case .sleeping:
+            cellSize * 0.45
+        }
+    }
+
+    static func wingOffset(
+        for pixel: Pixel,
+        phase: Double,
+        cellSize: CGFloat,
+        expression: ParrotExpression
+    ) -> CGFloat {
+        guard expression == .flapping,
+              pixel.row >= 12,
+              pixel.color == .yellow || pixel.color == .blue || pixel.color == .cyan else {
+            return 0
+        }
+        return CGFloat(abs(sin(phase * 11))) * cellSize * 1.5
+    }
+
+    private static func fill(
+        pixel: Pixel,
+        in context: CGContext,
+        originX: CGFloat,
+        originY: CGFloat,
+        cellSize: CGFloat,
+        flippedVertically: Bool
+    ) {
+        let row = flippedVertically ? rowCount - pixel.row - 1 : pixel.row
+        let pixelRect = CGRect(
+            x: originX + CGFloat(pixel.column) * cellSize,
+            y: originY + CGFloat(row) * cellSize,
+            width: cellSize,
+            height: cellSize
+        )
+        context.setFillColor(pixel.color.uiColor.cgColor)
+        context.fill(pixelRect.integral)
     }
 }
 
 struct ParrotPixelView: View {
+    let expression: ParrotExpression
+
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { timeline in
-            Canvas(opaque: false, rendersAsynchronously: true) { context, size in
+            Canvas(opaque: true, rendersAsynchronously: true) { context, size in
+                drawSky(in: &context, size: size)
+
+                let artRect = CGRect(
+                    x: size.width * 0.07,
+                    y: size.height * 0.05,
+                    width: size.width * 0.86,
+                    height: size.height * 0.92
+                )
                 let cellSize = floor(min(
-                    size.width / CGFloat(ParrotPixelArt.columnCount),
-                    size.height / CGFloat(ParrotPixelArt.rowCount)
+                    artRect.width / CGFloat(ParrotPixelArt.columnCount),
+                    artRect.height / CGFloat(ParrotPixelArt.rowCount)
                 ))
                 guard cellSize >= 1 else { return }
 
                 let artWidth = CGFloat(ParrotPixelArt.columnCount) * cellSize
                 let artHeight = CGFloat(ParrotPixelArt.rowCount) * cellSize
                 let phase = timeline.date.timeIntervalSinceReferenceDate
-                let bounce = CGFloat(sin(phase * 3.1) * Double(cellSize * 0.35))
-                let originX = (size.width - artWidth) / 2
-                let originY = (size.height - artHeight) / 2 + bounce
+                let bounce = ParrotPixelArt.bounceOffset(
+                    phase: phase,
+                    cellSize: cellSize,
+                    expression: expression
+                )
+                let originX = artRect.midX - artWidth / 2
+                let originY = artRect.midY - artHeight / 2 + bounce
 
                 for pixel in ParrotPixelArt.pixels {
-                    let rect = CGRect(
-                        x: originX + CGFloat(pixel.column) * cellSize,
-                        y: originY + CGFloat(pixel.row) * cellSize,
-                        width: cellSize,
-                        height: cellSize
-                    ).integral
-                    context.fill(Path(rect), with: .color(pixel.color.color))
+                    let wingOffset = ParrotPixelArt.wingOffset(
+                        for: pixel,
+                        phase: phase,
+                        cellSize: cellSize,
+                        expression: expression
+                    )
+                    draw(
+                        pixel: pixel,
+                        in: &context,
+                        originX: originX + wingOffset,
+                        originY: originY,
+                        cellSize: cellSize
+                    )
+                }
+                for pixel in ParrotPixelArt.facePixels(for: expression) {
+                    draw(
+                        pixel: pixel,
+                        in: &context,
+                        originX: originX,
+                        originY: originY,
+                        cellSize: cellSize
+                    )
                 }
             }
         }
-        .aspectRatio(
-            CGFloat(ParrotPixelArt.columnCount) / CGFloat(ParrotPixelArt.rowCount),
-            contentMode: .fit
-        )
+        .aspectRatio(1, contentMode: .fit)
         .accessibilityLabel("빨간 픽셀 앵무새")
+    }
+
+    private func drawSky(in context: inout GraphicsContext, size: CGSize) {
+        context.fill(
+            Path(CGRect(origin: .zero, size: size)),
+            with: .color(Color(uiColor: ParrotPixelArt.skyColor))
+        )
+        let unit = size.width / 20
+        for block in ParrotPixelArt.cloudBlocks {
+            let rect = CGRect(
+                x: block.column * unit,
+                y: block.row * unit,
+                width: block.width * unit,
+                height: block.height * unit
+            ).integral
+            context.fill(Path(rect), with: .color(.white.opacity(Double(block.opacity))))
+        }
+    }
+
+    private func draw(
+        pixel: ParrotPixelArt.Pixel,
+        in context: inout GraphicsContext,
+        originX: CGFloat,
+        originY: CGFloat,
+        cellSize: CGFloat
+    ) {
+        let rect = CGRect(
+            x: originX + CGFloat(pixel.column) * cellSize,
+            y: originY + CGFloat(pixel.row) * cellSize,
+            width: cellSize,
+            height: cellSize
+        ).integral
+        context.fill(Path(rect), with: .color(pixel.color.color))
     }
 }

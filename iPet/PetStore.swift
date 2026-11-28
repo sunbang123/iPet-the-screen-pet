@@ -13,6 +13,10 @@ final class PetStore: ObservableObject {
     @Published private(set) var energy: Int
     @Published private(set) var writingPoints: Int
     @Published private(set) var notes: [DailyNote]
+    @Published private(set) var reaction: ParrotExpression = .idle
+    @Published private(set) var reactionMessage: String?
+
+    private var reactionTask: Task<Void, Never>?
 
     private struct Snapshot: Codable {
         var affection: Int
@@ -60,27 +64,20 @@ final class PetStore: ObservableObject {
             .sorted { $0.createdAt > $1.createdAt }
     }
 
-    var parrotSpeech: String {
-        guard let latest = todayNotes.first else {
-            return "오늘 필기하면 내가 읽어줄게!"
-        }
-        let singleLine = latest.text
-            .replacingOccurrences(of: "\n", with: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let preview = singleLine.count > 54
-            ? String(singleLine.prefix(54)) + "…"
-            : singleLine
-        return "오늘은 “\(preview)”라고 적었구나!"
-    }
-
     func pet() {
         affection = min(100, affection + 2)
+        react(
+            as: .happy,
+            message: ["짹짹!", "좋아! 짹짹!"].randomElement() ?? "짹짹!",
+            duration: 3
+        )
         save()
     }
 
     func play() {
         affection = min(100, affection + 4)
         energy = max(0, energy - 3)
+        react(as: .flapping, message: "파다닥!", duration: 3)
         save()
     }
 
@@ -89,11 +86,17 @@ final class PetStore: ObservableObject {
         writingPoints -= 10
         hunger = min(100, hunger + 25)
         affection = min(100, affection + 3)
+        react(
+            as: .happy,
+            message: ["냠냠! 짹짹!", "맛있다! 짹짹!"].randomElement() ?? "짹짹!",
+            duration: 4
+        )
         save()
     }
 
     func sleep() {
         energy = min(100, energy + 30)
+        react(as: .sleeping, message: "쿨쿨...", duration: 8)
         save()
     }
 
@@ -117,6 +120,22 @@ final class PetStore: ObservableObject {
             notes = Array(notes.prefix(100))
         }
         save()
+    }
+
+    private func react(as expression: ParrotExpression, message: String, duration: UInt64) {
+        reactionTask?.cancel()
+        reaction = expression
+        reactionMessage = message
+        reactionTask = Task { [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: duration * 1_000_000_000)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, let self else { return }
+            reaction = .idle
+            reactionMessage = nil
+        }
     }
 
     private func save() {
