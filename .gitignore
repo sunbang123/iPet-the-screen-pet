@@ -5,3 +5,4 @@ DerivedData/
 *.xcodeproj/
 *.xcworkspace/
 *.ipa
+artifacts/
