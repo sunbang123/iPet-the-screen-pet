@@ -31,6 +31,8 @@ struct ContentView: View {
 
                     PetCharacterView()
 
+                    speechScopePicker
+
                     statusGrid
 
                     HStack(spacing: 12) {
@@ -105,6 +107,32 @@ struct ContentView: View {
                 statusItem("배부름", value: pet.hunger, color: .orange)
                 statusItem("에너지", value: pet.energy, color: .indigo)
             }
+        }
+        .padding()
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private var speechScopePicker: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("앵무새가 읽을 기록", systemImage: "text.bubble.fill")
+                .font(.headline)
+
+            Picker(
+                "낭독 범위",
+                selection: Binding(
+                    get: { pet.speechNoteScope },
+                    set: { pet.setSpeechNoteScope($0) }
+                )
+            ) {
+                ForEach(SpeechNoteScope.allCases) { scope in
+                    Text(scope.title).tag(scope)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            Text("선택한 기간의 저장된 메모를 앱과 PiP 말풍선에서 무작위로 읽어요.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .padding()
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))

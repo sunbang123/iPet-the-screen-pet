@@ -6,6 +6,30 @@ struct DailyNote: Identifiable, Codable, Equatable {
     var text: String
 }
 
+enum SpeechNoteScope: String, CaseIterable, Codable, Identifiable {
+    case today
+    case recentWeek
+    case all
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .today: "오늘"
+        case .recentWeek: "최근 7일"
+        case .all: "전체"
+        }
+    }
+
+    var emptyMessage: String {
+        switch self {
+        case .today: "오늘 메모를 들려줘!"
+        case .recentWeek: "최근 7일 메모가 없어요."
+        case .all: "저장한 메모를 들려줘!"
+        }
+    }
+}
+
 @MainActor
 final class PetStore: ObservableObject {
     @Published private(set) var affection: Int
@@ -13,6 +37,7 @@ final class PetStore: ObservableObject {
     @Published private(set) var energy: Int
     @Published private(set) var writingPoints: Int
     @Published private(set) var notes: [DailyNote]
+    @Published private(set) var speechNoteScope: SpeechNoteScope
     @Published private(set) var reaction: ParrotExpression = .idle
     @Published private(set) var reactionMessage: String?
     @Published private(set) var activeNoteID: UUID? = nil
@@ -26,6 +51,7 @@ final class PetStore: ObservableObject {
         var energy: Int
         var writingPoints: Int
         var notes: [DailyNote]?
+        var speechNoteScope: SpeechNoteScope?
         var savedAt: Date
     }
 
@@ -39,6 +65,7 @@ final class PetStore: ObservableObject {
             energy = snapshot.energy
             writingPoints = snapshot.writingPoints
             notes = snapshot.notes ?? []
+            speechNoteScope = snapshot.speechNoteScope ?? .today
 
             let elapsedHours = max(0, Date().timeIntervalSince(snapshot.savedAt) / 3600)
             hunger = max(0, hunger - Int(elapsedHours * 4))
@@ -49,6 +76,7 @@ final class PetStore: ObservableObject {
             energy = 80
             writingPoints = 0
             notes = []
+            speechNoteScope = .today
         }
         save()
         restartNoteCycle()
@@ -67,15 +95,39 @@ final class PetStore: ObservableObject {
             .sorted { $0.createdAt > $1.createdAt }
     }
 
+    var spokenNotes: [DailyNote] {
+        let selectedNotes: [DailyNote]
+        switch speechNoteScope {
+        case .today:
+            selectedNotes = todayNotes
+        case .recentWeek:
+            let calendar = Calendar.current
+            let startOfToday = calendar.startOfDay(for: Date())
+            let cutoff = calendar.date(byAdding: .day, value: -6, to: startOfToday) ?? startOfToday
+            selectedNotes = notes.filter { $0.createdAt >= cutoff }
+        case .all:
+            selectedNotes = notes
+        }
+        return selectedNotes.sorted { $0.createdAt > $1.createdAt }
+    }
+
     var speechText: String {
         if let reactionMessage {
             return reactionMessage
         }
         if let activeNoteID,
-           let note = todayNotes.first(where: { $0.id == activeNoteID }) {
+           let note = spokenNotes.first(where: { $0.id == activeNoteID }) {
             return note.text
         }
-        return todayNotes.first?.text ?? "오늘 메모를 들려줘!"
+        return spokenNotes.first?.text ?? speechNoteScope.emptyMessage
+    }
+
+    func setSpeechNoteScope(_ scope: SpeechNoteScope) {
+        guard speechNoteScope != scope else { return }
+        speechNoteScope = scope
+        activeNoteID = nil
+        restartNoteCycle()
+        save()
     }
 
     func pet() {
@@ -143,7 +195,7 @@ final class PetStore: ObservableObject {
         guard notes.contains(where: { $0.id == id }) else { return }
         notes.removeAll { $0.id == id }
         if activeNoteID == id {
-            activeNoteID = todayNotes.randomElement()?.id
+            activeNoteID = spokenNotes.randomElement()?.id
         }
         restartNoteCycle()
         save()
@@ -152,7 +204,7 @@ final class PetStore: ObservableObject {
     private func restartNoteCycle() {
         noteCycleTask?.cancel()
 
-        let currentNotes = todayNotes
+        let currentNotes = spokenNotes
         if activeNoteID == nil || !currentNotes.contains(where: { $0.id == activeNoteID }) {
             activeNoteID = currentNotes.randomElement()?.id
         }
@@ -165,7 +217,7 @@ final class PetStore: ObservableObject {
                     return
                 }
                 guard let self else { return }
-                let currentNotes = self.todayNotes
+                let currentNotes = self.spokenNotes
                 guard !currentNotes.isEmpty else {
                     self.activeNoteID = nil
                     continue
@@ -199,6 +251,7 @@ final class PetStore: ObservableObject {
             energy: energy,
             writingPoints: writingPoints,
             notes: notes,
+            speechNoteScope: speechNoteScope,
             savedAt: Date()
         )
         if let data = try? JSONEncoder().encode(snapshot) {
