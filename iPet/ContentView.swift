@@ -59,7 +59,8 @@ struct ContentView: View {
 
                         PetPiPSourceView(
                             pictureInPicture: pictureInPicture,
-                            expression: pet.reaction
+                            expression: pet.reaction,
+                            speechText: pet.speechText
                         )
                             .frame(maxWidth: .infinity)
                             .aspectRatio(16 / 9, contentMode: .fit)

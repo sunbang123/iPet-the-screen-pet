@@ -8,6 +8,7 @@ struct WritingRewardView: View {
     @State private var recognizedText = ""
     @State private var isRecognizing = false
     @State private var statusMessage = "세 획 이상 필기하면 글씨를 인식할 수 있어요."
+    @State private var notePendingDeletion: DailyNote?
 
     var body: some View {
         NavigationStack {
@@ -56,8 +57,8 @@ struct WritingRewardView: View {
                         recognizedTextEditor
                     }
 
-                    if !pet.todayNotes.isEmpty {
-                        todayNotes
+                    if !pet.notes.isEmpty {
+                        savedNotes
                     }
                 }
                 .padding()
@@ -65,6 +66,16 @@ struct WritingRewardView: View {
                 .frame(maxWidth: .infinity)
             }
             .navigationTitle("펫 메모")
+            .alert("메모를 삭제할까요?", isPresented: deleteAlertIsPresented) {
+                Button("취소", role: .cancel) {
+                    notePendingDeletion = nil
+                }
+                Button("삭제", role: .destructive) {
+                    deletePendingNote()
+                }
+            } message: {
+                Text(notePendingDeletion?.text ?? "")
+            }
         }
     }
 
@@ -95,18 +106,29 @@ struct WritingRewardView: View {
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
-    private var todayNotes: some View {
+    private var savedNotes: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("오늘 저장한 기록", systemImage: "calendar")
+            Label("저장한 기록", systemImage: "calendar")
                 .font(.headline)
 
-            ForEach(pet.todayNotes.prefix(3)) { note in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(note.text)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(note.createdAt, style: .time)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            ForEach(pet.notes) { note in
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(note.text)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(note.createdAt, format: .dateTime.month().day().hour().minute())
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Button(role: .destructive) {
+                        notePendingDeletion = note
+                    } label: {
+                        Image(systemName: "trash")
+                            .frame(width: 32, height: 32)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("메모 삭제")
                 }
                 .padding(12)
                 .background(.background.opacity(0.75), in: RoundedRectangle(cornerRadius: 12))
@@ -142,6 +164,24 @@ struct WritingRewardView: View {
         drawing = PKDrawing()
         strokeCount = 0
         recognizedText = ""
+    }
+
+    private var deleteAlertIsPresented: Binding<Bool> {
+        Binding(
+            get: { notePendingDeletion != nil },
+            set: { isPresented in
+                if !isPresented {
+                    notePendingDeletion = nil
+                }
+            }
+        )
+    }
+
+    private func deletePendingNote() {
+        guard let note = notePendingDeletion else { return }
+        pet.deleteNote(id: note.id)
+        notePendingDeletion = nil
+        statusMessage = "저장한 메모를 삭제했어요."
     }
 }
 

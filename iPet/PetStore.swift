@@ -15,8 +15,10 @@ final class PetStore: ObservableObject {
     @Published private(set) var notes: [DailyNote]
     @Published private(set) var reaction: ParrotExpression = .idle
     @Published private(set) var reactionMessage: String?
+    @Published private(set) var activeNoteID: UUID? = nil
 
     private var reactionTask: Task<Void, Never>?
+    private var noteCycleTask: Task<Void, Never>?
 
     private struct Snapshot: Codable {
         var affection: Int
@@ -49,6 +51,7 @@ final class PetStore: ObservableObject {
             notes = []
         }
         save()
+        restartNoteCycle()
     }
 
     var moodText: String {
@@ -62,6 +65,17 @@ final class PetStore: ObservableObject {
         notes
             .filter { Calendar.current.isDateInToday($0.createdAt) }
             .sorted { $0.createdAt > $1.createdAt }
+    }
+
+    var speechText: String {
+        if let reactionMessage {
+            return reactionMessage
+        }
+        if let activeNoteID,
+           let note = todayNotes.first(where: { $0.id == activeNoteID }) {
+            return note.text
+        }
+        return todayNotes.first?.text ?? "오늘 메모를 들려줘!"
     }
 
     func pet() {
@@ -112,14 +126,54 @@ final class PetStore: ObservableObject {
     func saveTodayNote(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        let note = DailyNote(id: UUID(), createdAt: Date(), text: trimmed)
         notes.insert(
-            DailyNote(id: UUID(), createdAt: Date(), text: trimmed),
+            note,
             at: 0
         )
         if notes.count > 100 {
             notes = Array(notes.prefix(100))
         }
+        activeNoteID = note.id
+        restartNoteCycle()
         save()
+    }
+
+    func deleteNote(id: UUID) {
+        guard notes.contains(where: { $0.id == id }) else { return }
+        notes.removeAll { $0.id == id }
+        if activeNoteID == id {
+            activeNoteID = todayNotes.randomElement()?.id
+        }
+        restartNoteCycle()
+        save()
+    }
+
+    private func restartNoteCycle() {
+        noteCycleTask?.cancel()
+
+        let currentNotes = todayNotes
+        if activeNoteID == nil || !currentNotes.contains(where: { $0.id == activeNoteID }) {
+            activeNoteID = currentNotes.randomElement()?.id
+        }
+
+        noteCycleTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(nanoseconds: 6_000_000_000)
+                } catch {
+                    return
+                }
+                guard let self else { return }
+                let currentNotes = self.todayNotes
+                guard !currentNotes.isEmpty else {
+                    self.activeNoteID = nil
+                    continue
+                }
+                let alternatives = currentNotes.filter { $0.id != self.activeNoteID }
+                self.activeNoteID = (alternatives.randomElement() ?? currentNotes.first)?.id
+            }
+        }
     }
 
     private func react(as expression: ParrotExpression, message: String, duration: UInt64) {

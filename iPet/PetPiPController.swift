@@ -17,6 +17,7 @@ final class PetPiPController: NSObject, ObservableObject {
     private var frameTimer: Timer?
     private var frameNumber: Int64 = 0
     private var expression: ParrotExpression = .idle
+    private var speechText = "오늘 메모를 들려줘!"
 
     override init() {
         super.init()
@@ -93,8 +94,9 @@ final class PetPiPController: NSObject, ObservableObject {
         controller?.stopPictureInPicture()
     }
 
-    func setExpression(_ expression: ParrotExpression) {
+    func setPresentation(expression: ParrotExpression, speechText: String) {
         self.expression = expression
+        self.speechText = speechText
     }
 
     private func configureAudioSession() {
@@ -124,7 +126,8 @@ final class PetPiPController: NSObject, ObservableObject {
         guard !layers.isEmpty,
               let sample = PetFrameRenderer.makeSampleBuffer(
                 frame: frameNumber,
-                expression: expression
+                expression: expression,
+                speechText: speechText
               ) else { return }
 
         var didEnqueue = false
@@ -173,10 +176,11 @@ extension PetPiPController: AVPictureInPictureControllerDelegate {
 struct PetPiPSourceView: UIViewRepresentable {
     @ObservedObject var pictureInPicture: PetPiPController
     let expression: ParrotExpression
+    let speechText: String
 
     func makeUIView(context: Context) -> PetSampleBufferView {
         let view = PetSampleBufferView()
-        pictureInPicture.setExpression(expression)
+        pictureInPicture.setPresentation(expression: expression, speechText: speechText)
         view.onAttachedToWindow = { [weak pictureInPicture] attachedView in
             pictureInPicture?.connect(to: attachedView)
         }
@@ -184,7 +188,7 @@ struct PetPiPSourceView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: PetSampleBufferView, context: Context) {
-        pictureInPicture.setExpression(expression)
+        pictureInPicture.setPresentation(expression: expression, speechText: speechText)
         if uiView.window != nil {
             pictureInPicture.connect(to: uiView)
         }
@@ -217,7 +221,8 @@ enum PetFrameRenderer {
 
     static func makeSampleBuffer(
         frame: Int64,
-        expression: ParrotExpression
+        expression: ParrotExpression,
+        speechText: String
     ) -> CMSampleBuffer? {
         var pixelBuffer: CVPixelBuffer?
         let attributes: [CFString: Any] = [
@@ -235,7 +240,12 @@ enum PetFrameRenderer {
         )
         guard pixelStatus == kCVReturnSuccess, let pixelBuffer else { return nil }
 
-        drawPet(into: pixelBuffer, frame: frame, expression: expression)
+        drawPet(
+            into: pixelBuffer,
+            frame: frame,
+            expression: expression,
+            speechText: speechText
+        )
 
         var formatDescription: CMVideoFormatDescription?
         guard CMVideoFormatDescriptionCreateForImageBuffer(
@@ -268,7 +278,8 @@ enum PetFrameRenderer {
     private static func drawPet(
         into pixelBuffer: CVPixelBuffer,
         frame: Int64,
-        expression: ParrotExpression
+        expression: ParrotExpression,
+        speechText: String
     ) {
         CVPixelBufferLockBaseAddress(pixelBuffer, [])
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, []) }
@@ -286,11 +297,55 @@ enum PetFrameRenderer {
 
         let canvas = CGRect(x: 0, y: 0, width: width, height: height)
         ParrotPixelArt.drawSky(in: context, rect: canvas)
+        drawSpeechBubble(in: context, text: speechText)
         ParrotPixelArt.draw(
             in: context,
-            rect: CGRect(x: 18, y: 12, width: 284, height: 296),
+            rect: CGRect(x: 38, y: 4, width: 244, height: 226),
             phase: Double(frame) / Double(framesPerSecond),
             expression: expression
+        )
+    }
+
+    private static func drawSpeechBubble(in context: CGContext, text: String) {
+        context.saveGState()
+        defer { context.restoreGState() }
+        UIGraphicsPushContext(context)
+        defer { UIGraphicsPopContext() }
+
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: 1, y: -1)
+
+        let bubbleRect = CGRect(x: 14, y: 12, width: 292, height: 82)
+        UIColor.white.withAlphaComponent(0.94).setFill()
+        UIBezierPath(roundedRect: bubbleRect, cornerRadius: 18).fill()
+
+        UIColor.systemOrange.withAlphaComponent(0.35).setStroke()
+        let outline = UIBezierPath(roundedRect: bubbleRect, cornerRadius: 18)
+        outline.lineWidth = 2
+        outline.stroke()
+
+        let tail = UIBezierPath()
+        tail.move(to: CGPoint(x: 146, y: bubbleRect.maxY - 1))
+        tail.addLine(to: CGPoint(x: 160, y: bubbleRect.maxY + 13))
+        tail.addLine(to: CGPoint(x: 174, y: bubbleRect.maxY - 1))
+        tail.close()
+        UIColor.white.withAlphaComponent(0.94).setFill()
+        tail.fill()
+
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.lineBreakMode = .byTruncatingTail
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: 15, weight: .semibold),
+            .foregroundColor: UIColor.black.withAlphaComponent(0.82),
+            .paragraphStyle: paragraph
+        ]
+        let textRect = bubbleRect.insetBy(dx: 14, dy: 10)
+        (text as NSString).draw(
+            with: textRect,
+            options: [.usesLineFragmentOrigin, .usesFontLeading, .truncatesLastVisibleLine],
+            attributes: attributes,
+            context: nil
         )
     }
 }

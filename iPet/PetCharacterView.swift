@@ -4,7 +4,6 @@ struct PetCharacterView: View {
     @EnvironmentObject private var pet: PetStore
     @State private var dragOffset: CGSize = .zero
     @State private var isHeld = false
-    @State private var currentNoteID: UUID?
 
     var body: some View {
         VStack(spacing: 2) {
@@ -27,14 +26,11 @@ struct PetCharacterView: View {
                 .accessibilityHint("쓰다듬거나 잡아당겨서 교감합니다")
         }
         .frame(width: 310, height: 370)
-        .task(id: pet.todayNotes.map(\.id)) {
-            await cycleTodayNotes()
-        }
     }
 
     private var speechBubble: some View {
         VStack(spacing: 0) {
-            Text(speechText)
+            Text(pet.speechText)
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(Color.black.opacity(0.84))
                 .multilineTextAlignment(.center)
@@ -58,18 +54,7 @@ struct PetCharacterView: View {
                 .offset(y: -1)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("앵무새가 말합니다. \(speechText)")
-    }
-
-    private var speechText: String {
-        if let reactionMessage = pet.reactionMessage {
-            return reactionMessage
-        }
-        if let currentNoteID,
-           let note = pet.todayNotes.first(where: { $0.id == currentNoteID }) {
-            return note.text
-        }
-        return pet.todayNotes.first?.text ?? "오늘 메모를 들려줘!"
+        .accessibilityLabel("앵무새가 말합니다. \(pet.speechText)")
     }
 
     private var interactionGesture: some Gesture {
@@ -95,20 +80,6 @@ struct PetCharacterView: View {
             }
     }
 
-    @MainActor
-    private func cycleTodayNotes() async {
-        currentNoteID = pet.todayNotes.randomElement()?.id
-
-        while !Task.isCancelled {
-            do {
-                try await Task.sleep(nanoseconds: 6_000_000_000)
-            } catch {
-                return
-            }
-            let alternatives = pet.todayNotes.filter { $0.id != currentNoteID }
-            currentNoteID = (alternatives.randomElement() ?? pet.todayNotes.first)?.id
-        }
-    }
 }
 
 private struct Triangle: Shape {

@@ -21,7 +21,9 @@
 - 쓰다듬기와 드래그 교감
 - 배고픔, 친밀도, 에너지 로컬 저장
 - PencilKit 메모, Vision 글씨 인식 및 필기 보상
+- 저장한 메모별 삭제 기능
 - 오늘 저장한 필기를 무작위로 따라 말하는 픽셀 앵무새 말풍선
+- PiP 창에서 앵무새 위에 오늘의 메모 및 반응 말풍선 표시
 - 쓰다듬기, 먹이, 날갯짓, 수면에 따른 표정과 반응 대사
 - 픽셀 구름이 있는 하늘색 메인 화면 및 PiP 배경
 - `AVPictureInPictureVideoCallViewController`와 `AVSampleBufferDisplayLayer` 기반 PiP 펫 실험
