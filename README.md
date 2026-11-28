@@ -1,11 +1,11 @@
-<img width="1133" height="744" alt="IMG_0436" src="https://github.com/user-attachments/assets/44c46da4-4d4e-4b01-891d-fd4334e77169" />
-<hr>
-<img width="500" alt="IMG_0438" src="https://github.com/user-attachments/assets/1f7421e7-0013-416f-aaef-e472cdabc210" />
-<img width="500" alt="IMG_0437" src="https://github.com/user-attachments/assets/5827299c-7c42-499e-8c61-30125b711e3d" />
-
 # iPet for iPad
 
 개인용 iPad 화면 펫 프로토타입입니다. 메인 앱에서는 펫과 교감하고 Apple Pencil로 메모해 간식 포인트를 얻습니다. 다른 앱을 사용할 때는 Picture in Picture(PiP) 창에 펫 애니메이션을 표시합니다.
+
+<img width="1133" height="744" alt="IMG_0436" src="https://github.com/user-attachments/assets/44c46da4-4d4e-4b01-891d-fd4334e77169" />
+<hr>
+<img width="1133" alt="IMG_0438" src="https://github.com/user-attachments/assets/1f7421e7-0013-416f-aaef-e472cdabc210" />
+<img width="1133" alt="IMG_0437" src="https://github.com/user-attachments/assets/5827299c-7c42-499e-8c61-30125b711e3d" />
 
 ## 목표 기기
 
