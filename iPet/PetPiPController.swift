@@ -336,7 +336,7 @@ enum PetFrameRenderer {
         paragraph.alignment = .center
         paragraph.lineBreakMode = .byTruncatingTail
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 15, weight: .semibold),
+            .font: UIFont.systemFont(ofSize: 25, weight: .semibold),
             .foregroundColor: UIColor.black.withAlphaComponent(0.82),
             .paragraphStyle: paragraph
         ]
