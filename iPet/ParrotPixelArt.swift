@@ -182,11 +182,17 @@ enum ParrotPixelArt {
             [Pixel(column: 10, row: 2, color: .black)]
         case .happy, .flapping:
             [
+                Pixel(column: 8, row: 2, color: .white),
+                Pixel(column: 8, row: 3, color: .white),
+                Pixel(column: 9, row: 2, color: .white),
                 Pixel(column: 10, row: 3, color: .black),
-                Pixel(column: 11, row: 2, color: .black)
+                Pixel(column: 11, row: 4, color: .black)
             ]
         case .sleeping:
             [
+                Pixel(column: 8, row: 2, color: .white),
+                Pixel(column: 8, row: 3, color: .white),
+                Pixel(column: 9, row: 2, color: .white),
                 Pixel(column: 10, row: 3, color: .black),
                 Pixel(column: 11, row: 3, color: .black)
             ]
